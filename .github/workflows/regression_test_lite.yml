@@ -1,15 +1,10 @@
 name: Run Regression Lite Test
-
-
 on:
-  #pull_request:
-  #  types: [ready_for_review]
-  push:
-    branches: regression/after-runs
+  push: null
   workflow_call:
     secrets:
       GH_CLI_BIN_PATH:
-        description: 'path to directory containing GitHub CLI binary if not on default $PATH'
+        description: path to directory containing GitHub CLI binary if not on default $PATH
         required: false
       SSH_PRIVATE_KEY:
         required: true
@@ -19,69 +14,77 @@ on:
         required: true
       SSH_WORK_DIR:
         required: true
-
-jobs: 
+jobs:
   test:
     name: Regression Test - Lite
     environment: ACCESS
     runs-on: ubuntu-latest
-    steps: 
-      - name: Get C-PAC branch
-        run: |
-          GITHUB_BRANCH=$(echo ${GITHUB_REF} | cut -d '/' -f 3-)
-          if [[ ! $GITHUB_BRANCH == 'main' ]] && [[ ! $GITHUB_BRANCH == 'develop' ]]
-          then
-            TAG=${GITHUB_BRANCH//\//_}
-          elif [[ $GITHUB_BRANCH == 'develop' ]]
-          then
-            TAG=nightly
-          elif [[ $GITHUB_BRANCH == 'main' ]]
-          then
-            TAG=latest
-          fi
-          TAG=$TAG$VARIANT
-          echo DOCKER_TAG=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]'):$TAG >> $GITHUB_ENV
-          cat $GITHUB_ENV
+    steps:
+    - name: Get C-PAC branch
+      run: "GITHUB_BRANCH=$(echo ${GITHUB_REF} | cut -d '/' -f 3-)\nif [[ ! $GITHUB_BRANCH == 'main' ]]\
+        \ && [[ ! $GITHUB_BRANCH == 'develop' ]]\nthen\n  TAG=${GITHUB_BRANCH//\\//_}\nelif [[ $GITHUB_BRANCH\
+        \ == 'develop' ]]\nthen\n  TAG=nightly\nelif [[ $GITHUB_BRANCH == 'main' ]]\nthen\n  TAG=latest\n\
+        fi\nTAG=$TAG$VARIANT\necho DOCKER_TAG=$(echo \"ghcr.io/${{ github.repository }}\" | tr '[:upper:]'\
+        \ '[:lower:]'):$TAG >> $GITHUB_ENV\ncat $GITHUB_ENV\n"
+    - name: Install SSH Keys
+      run: 'mkdir -p ~/.ssh/
 
-      - name: Install SSH Keys
-        run: |
-          mkdir -p ~/.ssh/
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H -t rsa ${{ secrets.SSH_HOST }} > ~/.ssh/known_hosts
-      
-      - name: Initiate check
-        uses: guibranco/github-status-action-v2@v1.1.7
-        with:
-          authToken: ${{ secrets.GITHUB_TOKEN }}
-          context: Run regression test lite
-          description: launching
-          state: pending
+        echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
 
-      - name: Connect and Run Regression Test Lite
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          command_timeout: 200m
-          script: |
-            cd ${{ secrets.SSH_WORK_DIR }}
-            if [ ! -d slurm_testing_callback ] ; then
-                git clone https://github.com/shnizzedy/slurm_testing slurm_testing_callback
-            else
-                cd slurm_testing_callback
-                git pull origin regression/after_runs
-                cd ..
-            fi
-            mkdir -p ./logs/${{ github.sha }}
-            if [ -z "${{ secrets.GH_CLI_BIN_PATH }}" ]
-            then
-              sbatch -N 1 -p RM-shared -t 00:05:00 --ntasks-per-node=1 --output=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha }}/out.log --error=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha}}/error.log slurm_testing_callback/regression_run_scripts/regtest_lite.sh --home_dir ${{ secrets.SSH_WORK_DIR }} --image ${{ env.DOCKER_TAG }} --sha ${{ github.sha }} --owner ${{ github.repository_owner }}
-            else
-              sbatch -N 1 -p RM-shared -t 00:05:00 --ntasks-per-node=1 --output=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha }}/out.log --error=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha}}/error.log slurm_testing_callback/regression_run_scripts/regtest_lite.sh --home_dir ${{ secrets.SSH_WORK_DIR }} --image ${{ env.DOCKER_TAG }} --sha ${{ github.sha }} --path-extra ${{ secrets.GH_CLI_BIN_PATH }} --owner ${{ github.repository_owner }}
-            fi
+        chmod 600 ~/.ssh/id_rsa
 
-      - name: Cleanup SSH
-        run: |
-          rm -rf ~/.ssh
+        ssh-keyscan -H -t rsa ${{ secrets.SSH_HOST }} > ~/.ssh/known_hosts
+
+        '
+    - name: Initiate check
+      uses: guibranco/github-status-action-v2@v1.1.7
+      with:
+        authToken: ${{ secrets.GITHUB_TOKEN }}
+        context: Run regression test lite
+        description: launching
+        state: pending
+    - name: Connect and Run Regression Test Lite
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.SSH_HOST }}
+        username: ${{ secrets.SSH_USER }}
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        command_timeout: 200m
+        script: "cd ${{ secrets.SSH_WORK_DIR }}\nif [ ! -d slurm_testing_callback ] ; then\n    git clone\
+          \ https://github.com/shnizzedy/slurm_testing slurm_testing_callback\nelse\n    cd slurm_testing_callback\n\
+          \    git pull origin regression/after_runs\n    cd ..\nfi\nmkdir -p ./logs/${{ github.sha }}\n\
+          if [ -z \"${{ secrets.GH_CLI_BIN_PATH }}\" ]\nthen\n  sbatch -N 1 -p RM-shared -t 00:05:00 --ntasks-per-node=1\
+          \ --output=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha }}/out.log --error=${{ secrets.SSH_WORK_DIR\
+          \ }}/logs/${{ github.sha}}/error.log slurm_testing_callback/regression_run_scripts/regtest_lite.sh\
+          \ --home_dir ${{ secrets.SSH_WORK_DIR }} --image ${{ env.DOCKER_TAG }} --sha ${{ github.sha\
+          \ }} --owner ${{ github.repository_owner }}\nelse\n  sbatch -N 1 -p RM-shared -t 00:05:00 --ntasks-per-node=1\
+          \ --output=${{ secrets.SSH_WORK_DIR }}/logs/${{ github.sha }}/out.log --error=${{ secrets.SSH_WORK_DIR\
+          \ }}/logs/${{ github.sha}}/error.log slurm_testing_callback/regression_run_scripts/regtest_lite.sh\
+          \ --home_dir ${{ secrets.SSH_WORK_DIR }} --image ${{ env.DOCKER_TAG }} --sha ${{ github.sha\
+          \ }} --path-extra ${{ secrets.GH_CLI_BIN_PATH }} --owner ${{ github.repository_owner }}\nfi\n"
+    - name: Cleanup SSH
+      run: 'rm -rf ~/.ssh
+
+        '
+  check_runs:
+    name: Regression Test - Lite status checks
+    environment: ACCESS
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        preconfig:
+        - default
+        data_source:
+        - Site-CBIC
+        - Site-SI
+        - HNU_1
+    needs:
+    - test
+    steps:
+    - name: Initiate check
+      uses: guibranco/github-status-action-v2@v1.1.7
+      with:
+        authToken: ${{ secrets.GITHUB_TOKEN }}
+        context: lite ${{ matrix.preconfig }} ${{ matrix.data_source }}
+        description: running
+        state: pending
